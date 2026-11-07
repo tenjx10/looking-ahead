@@ -18,5 +18,15 @@ def make_targetted_batch(record):
         for prompt in record["paraphrase_prompts"]
     ]
 
+def make_related_batch(record):
+    true_answer = record["requested_rewrite"]["target_true"]["str"]
+
+    # ten neighborhood prompts per record
+    return [
+        prompt.rstrip() + " " + true_answer
+        for prompt in record["neighborhood_prompts"]
+    ]
+
+
 
 
