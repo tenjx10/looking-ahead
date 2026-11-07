@@ -6,7 +6,7 @@ from datasets import load_dataset
 from pathlib import Path
 import json
 
-from src.batches import make_targeted_batch, make_related_batch, make_unrelated_batch
+from src.batches import make_targetted_batch, make_related_batch, make_unrelated_batch
 
 def main():
     parser = argparse.ArgumentParser()
