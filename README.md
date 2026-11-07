@@ -213,7 +213,7 @@ qrsh -P cs599b1 -l gpus=1 -l gpu_c=8.0 -pe omp 4 -l h_rt=02:00:00
 - [x] Conda environment with a GPU on the SCC
 - [x] Qwen3.5 0.8B verified: loads text-only, thinking off, P("Yes") readable, LoRA step runs
 - [x] GitHub repo, batch job test, model folder shared with Ethan
-- [ ] Ethan's setup (Section 3)
+- [x] Ethan's setup (Section 3)
 
 ### Phase 1: Pilot on Qwen3.5 0.8B (target: Nov 10)
 
