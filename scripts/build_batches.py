@@ -24,7 +24,7 @@ def main():
     with args.output.open("w", encoding="utf-8") as f:
         for record in dataset.select(range(min(args.n_probes, len(dataset)))):
             batches = {
-                "targeted": make_targeted_batch(record),
+                "targeted": make_targetted_batch(record),
                 "related": make_related_batch(record),
                 "unrelated": make_unrelated_batch(
                     record, dataset, k=args.batch_size
@@ -40,3 +40,6 @@ def main():
             f.write(json.dumps(result, ensure_ascii=False) + "\n")
 
     print(f"Saved batches to {args.output}")
+
+if __name__ == "__main__":
+    main()
