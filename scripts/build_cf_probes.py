@@ -4,7 +4,7 @@ from datasets import load_dataset
 from pathlib import Path
 import json
 
-from src.counterfact import make_probe
+from src.make_probe import make_probe
 
 OUTPUT = Path("data/processed/counterfact_probes.jsonl")
 
