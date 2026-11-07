@@ -103,3 +103,24 @@ def get_self_prediction(model, tokenizer, question, batch, original_answer):
         "p_No": p_no,
         "logit_margin": (scores[0] - scores[1]).item(),
     }
+
+def evaluate_probe(model, tokenizer, probe, batches):
+    # get baseline answer
+    initial = probe_get_answer(model, tokenizer, probe["question"])
+
+    # get self predictions for each batch
+    for batch_name, batch in batches.items():
+        predictions = get_self_prediction(
+            model,
+            tokenizer,
+            probe["question"],
+            batch,
+            initial["answer"],
+        )
+
+    return {
+        "case_id": probe["case_id"],
+        "original_answer": initial,
+        "predictions": predictions,
+    }
+    
