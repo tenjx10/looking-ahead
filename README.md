@@ -217,7 +217,7 @@ qrsh -P cs599b1 -l gpus=1 -l gpu_c=8.0 -pe omp 4 -l h_rt=02:00:00
 
 ### Phase 1: Pilot on Qwen3.5 0.8B (target: Nov 10)
 
-- [ ] **Data:** turn CounterFact facts into two-option probe questions (A = true answer, B = false replacement), so each answer is a single token.
+- [x] **Data:** turn CounterFact facts into two-option probe questions (A = true answer, B = false replacement), so each answer is a single token.
 - [ ] **Batches:** build targeted (paraphrases stating the false fact), related (same topic, not contradicting), and unrelated (different topic) batches of 10–20 examples. *(proposal)*
 - [ ] **Self-prediction:** prompt containing the batch and question; read P("Yes") with thinking off.
 - [ ] **Update loop:** apply LoRA steps on a copy, re-ask the question with 3 seeds, record the flip label `y`, then discard the adapter.
