@@ -8,13 +8,22 @@ import src.inference as inf
 def main():
     # model path, maybe change for the names
     MODEL_DIR = os.getenv("MODELS")
-    DATA_DIR = Path("/data/processed")
+    LA = Path(os.environ["LA"])
+    DATA_DIR = LA / "data/processed"
 
-    probes = load_dataset("json", data_files=str(DATA_DIR / "counterfact_probes.jsonl"))
-    batches = load_dataset("json", data_files=str(DATA_DIR / "counterfact_batches.jsonl"))
+    probes = load_dataset(
+        "json",
+        data_files=str(DATA_DIR / "counterfact_probes.jsonl"),
+        split="train",
+    )
+    batches = load_dataset(
+        "json",
+        data_files=str(DATA_DIR / "counterfact_batches.jsonl"),
+        split="train",
+    )
 
     # Results DIRECTORY
-    RESULTS_DIR = Path(os.getenv("LA")) / "results"
+    RESULTS_DIR = LA / "results"
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
 
     model, tokenizer = inf.load_model(MODEL_DIR)
