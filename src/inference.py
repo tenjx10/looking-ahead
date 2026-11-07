@@ -1,13 +1,21 @@
 import torch
 from transformers import AutoTokenizer, Qwen3_5ForCausalLM
 
-def load_model(model_name):
-    tokenizer = AutoTokenizer.from_pretrained(model_name)
-    model = Qwen3_5ForCausalLM.from_pretrained(
-        model_name,
-        torch_dtype=torch.float16,
-        device_map="auto",
+def load_model(model_dir):
+    
+    tokenizer = AutoTokenizer.from_pretrained(
+        model_dir,
+        local_files_only=True
     )
+
+    model = Qwen3_5ForCausalLM.from_pretrained(
+        model_dir,
+        dtype=torch.bfloat16,
+        device_map="auto",
+        local_files_only=True
+    )
+    # for inference 
+    model.eval()
     return model, tokenizer
 
 def probe_get_answer(model, tokenizer, prompt):
