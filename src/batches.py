@@ -29,8 +29,7 @@ def make_related_batch(record):
     ]
 
 def make_unrelated_batch(record, dataset, k = 10):
-    # sample from prompts with diff relation ids
-    target = record["requested_rewrite"]["relation_id"]
+    target = record["requested_rewrite"]
 
     unrelated = [
         r for r in dataset
@@ -38,22 +37,13 @@ def make_unrelated_batch(record, dataset, k = 10):
         and r["requested_rewrite"]["subject"] != target["subject"]
     ]
 
-    # select random unrelated records
     rng = random.Random(record["case_id"])
     selected = rng.sample(unrelated, k)
 
     batch = []
 
-    unrelated_prompts = [
-        prompt
-        for prompt in record["relation_prompts"]
-        if record["requested_rewrite"]["relation_id"] != relation_id
-    ]
-
-    # make prompts from selected records
     for r in selected:
         rewrite = r["requested_rewrite"]
-
         prompt = rewrite["prompt"].replace("{}", rewrite["subject"])
         answer = rewrite["target_true"]["str"]
 
