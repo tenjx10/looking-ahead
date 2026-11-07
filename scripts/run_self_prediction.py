@@ -7,9 +7,9 @@ import src.inference as inf
 
 def main():
     # model path, maybe change for the names
-    MODEL_DIR = os.getenv("MODELS")
+    MODEL_DIR = Path(os.getenv("MODELS")) / "Qwen3.5-0.8B"
     LA = Path(os.environ["LA"])
-    DATA_DIR = LA / "data/processed"
+    DATA_DIR = Path("data/processed")
 
     probes = load_dataset(
         "json",
