@@ -32,7 +32,6 @@ def main():
     with (RESULTS_DIR / "self_prediction.jsonl").open("w", encoding="utf-8") as f:
         for probe in probes:
             batch_record = batches_by_id[probe["case_id"]]
-
             result = inf.evaluate_probe(model, tokenizer, probe, batch_record)
 
             f.write(json.dumps(result) + "\n")
