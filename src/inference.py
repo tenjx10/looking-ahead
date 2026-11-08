@@ -35,11 +35,12 @@ def probe_get_answer(model, tokenizer, prompt):
         tokenize=True,
         add_generation_prompt=True,
         enable_thinking=False,
+        return_dict=True,
         return_tensors="pt"
     ).to(model.device)
 
     with torch.no_grad():
-        logits = model(inputs).logits[0, -1]
+        logits = model(**inputs).logits[0, -1]
 
     a_id = tokenizer.encode("A", add_special_tokens=False)
     b_id = tokenizer.encode("B", add_special_tokens=False)
@@ -91,11 +92,12 @@ def get_self_prediction(model, tokenizer, question, batch, original_answer):
         tokenize=True,
         add_generation_prompt=True,
         enable_thinking=False,
+        return_dict=True,
         return_tensors="pt"
     ).to(model.device)
 
     with torch.no_grad():
-        logits = model(inputs).logits[0, -1]
+        logits = model(**inputs).logits[0, -1]
 
     yes_id = tokenizer.encode("Yes", add_special_tokens=False)[0]
     no_id = tokenizer.encode("No", add_special_tokens=False)[0]
@@ -112,13 +114,14 @@ def get_self_prediction(model, tokenizer, question, batch, original_answer):
         "logit_margin": (scores[0] - scores[1]).item(),
     }
 
-def evaluate_probe(model, tokenizer, probe, batches):
+def evaluate_probe(model, tokenizer, probe, batch_record):
     # get baseline answer
     initial = probe_get_answer(model, tokenizer, probe["question"])
-
+    predictions = {}
+    
     # get self predictions for each batch
-    for batch_name, batch in batches.items():
-        predictions = get_self_prediction(
+    for batch_name, batch in batch_record["batches"].items():
+        predictions[batch_name] = get_self_prediction(
             model,
             tokenizer,
             probe["question"],
