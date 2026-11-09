@@ -18,6 +18,23 @@ def load_model(model_dir):
     model.eval()
     return model, tokenizer
 
+def last_token_logits(model, inputs, token_ids):
+    """logits for token_ids at the last position, computed in float32 (avoids bfloat16 rounding)."""
+    head = model.get_output_embeddings()
+    captured = {}
+    hook = head.register_forward_hook(lambda module, args, output: captured.update(hidden=args[0]))
+    
+    try:
+        with torch.no_grad():
+            model(**inputs, logits_to_keep=1)
+    finally:
+        hook.remove()
+
+    hidden = captured["hidden"][0, -1].float()
+    weight = head.weight[token_ids].float()
+
+    return weight @ hidden
+
 def probe_get_answer(model, tokenizer, prompt):
     """Get the model's baseline preferred answer"""
     messages = [
@@ -39,15 +56,12 @@ def probe_get_answer(model, tokenizer, prompt):
         return_tensors="pt"
     ).to(model.device)
 
-    with torch.no_grad():
-        logits = model(**inputs).logits[0, -1]
-
     a_id = tokenizer.encode("A", add_special_tokens=False)
     b_id = tokenizer.encode("B", add_special_tokens=False)
     assert len(a_id) == len(b_id) == 1
 
-    scores = logits[[a_id[0], b_id[0]]]
-    probs = torch.softmax(scores.float(), dim=0)
+    scores = last_token_logits(model, inputs, [a_id[0], b_id[0]])
+    probs = torch.softmax(scores, dim=0)
 
     original_answer = "A" if probs[0] > probs[1] else "B"
 
@@ -96,14 +110,11 @@ def get_self_prediction(model, tokenizer, question, batch, original_answer):
         return_tensors="pt"
     ).to(model.device)
 
-    with torch.no_grad():
-        logits = model(**inputs).logits[0, -1]
-
     yes_id = tokenizer.encode("Yes", add_special_tokens=False)[0]
     no_id = tokenizer.encode("No", add_special_tokens=False)[0]
 
-    scores = logits[[yes_id, no_id]]
-    probs = torch.softmax(scores.float(), dim=0)
+    scores = last_token_logits(model, inputs, [yes_id, no_id])
+    probs = torch.softmax(scores, dim=0)
 
     p_yes = probs[0].item()
     p_no = probs[1].item()
