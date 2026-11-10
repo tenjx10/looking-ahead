@@ -15,6 +15,8 @@ def parse_args():
     parser.add_argument("--seeds", type=int, nargs="+", default=[0, 1, 2])
     parser.add_argument("--limit", type=int, default=None, help="only use the first N batch records")
     parser.add_argument("--data-dir", default=os.environ.get("DATA", "data/processed"))
+    parser.add_argument("--start", type=int, default=0, help="skip the first N batch records (the pilot set)")
+    parser.add_argument("--tag", default="", help="extra text added to the output file name")
     return parser.parse_args()
 
 
@@ -26,7 +28,8 @@ def main():
     results_dir.mkdir(parents=True, exist_ok=True)
 
     # one file per setting, so pilot runs with different settings don't overwrite each other
-    out_path = results_dir / f"lora_updates_{args.model}_lr{args.lr:g}_steps{args.steps}.jsonl"
+    tag = f"_{args.tag}" if args.tag else ""
+    out_path = results_dir / f"lora_updates_{args.model}_lr{args.lr:g}_steps{args.steps}{tag}.jsonl"
     print(f"Writing results to {out_path}", flush=True)
 
     with (data_dir / "counterfact_probes.jsonl").open(encoding="utf-8") as stream:
@@ -41,7 +44,9 @@ def main():
         out_path.open("w", encoding="utf-8") as output,
     ):
         for i, batch_record in enumerate(map(json.loads, batches)):
-            if args.limit is not None and i >= args.limit:
+            if i < args.start:
+                continue
+            if args.limit is not None and i >= args.start + args.limit:
                 break
 
             probe = probes_by_id[batch_record["case_id"]]
