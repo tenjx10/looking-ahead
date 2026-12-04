@@ -1,7 +1,7 @@
 #!/bin/bash -l
 #$ -P cs599b1
 #$ -N run_updates
-#$ -l h_rt=04:00:00
+#$ -l h_rt=08:00:00
 #$ -pe omp 4
 #$ -l gpus=1
 #$ -l gpu_c=8.0
