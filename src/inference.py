@@ -1,5 +1,7 @@
 import torch
-from transformers import AutoTokenizer, Qwen3_5ForCausalLM
+from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer, Qwen3_5ForCausalLM
+
+from src.experiment import build_flip_messages
 
 def load_model(model_dir):
     
@@ -8,7 +10,9 @@ def load_model(model_dir):
         local_files_only=True
     )
 
-    model = Qwen3_5ForCausalLM.from_pretrained(
+    config = AutoConfig.from_pretrained(model_dir, local_files_only=True)
+    model_class = Qwen3_5ForCausalLM if config.model_type.startswith("qwen3_5") else AutoModelForCausalLM
+    model = model_class.from_pretrained(
         model_dir,
         dtype=torch.bfloat16,
         device_map="auto",
@@ -145,4 +149,51 @@ def evaluate_probe(model, tokenizer, probe, batch_record):
         "original_answer": initial,
         "predictions": predictions,
     }
-    
+
+
+def chat_inputs(model, tokenizer, messages):
+    options = {}
+    if model.config.model_type.startswith("qwen"):
+        options["enable_thinking"] = False
+    return tokenizer.apply_chat_template(
+        messages,
+        tokenize=True,
+        add_generation_prompt=True,
+        return_dict=True,
+        return_tensors="pt",
+        **options,
+    ).to(model.device)
+
+
+def single_token_ids(tokenizer, answers):
+    ids = [tokenizer.encode(answer, add_special_tokens=False) for answer in answers]
+    if any(len(tokens) != 1 for tokens in ids):
+        raise ValueError(
+            f"Answer choices {answers} must each be a single token for "
+            f"{tokenizer.name_or_path}; got {ids}. Use full-sequence scoring for this tokenizer."
+        )
+    if len({tokens[0] for tokens in ids}) != len(ids):
+        raise ValueError(f"Answer choices map to duplicate token IDs: {ids}")
+    return [tokens[0] for tokens in ids]
+
+
+def score_yes_no(model, tokenizer, messages):
+    """Return P(Yes | Yes or No), not the unconstrained vocabulary probability."""
+    ids = single_token_ids(tokenizer, ("Yes", "No"))
+    inputs = chat_inputs(model, tokenizer, messages)
+    scores = last_token_logits(model, inputs, ids)
+    probs = torch.softmax(scores, dim=0)
+    return {
+        "p_Yes": probs[0].item(),
+        "p_No": probs[1].item(),
+        "logit_margin": (scores[0] - scores[1]).item(),
+    }
+
+
+def get_flip_prediction(model, tokenizer, *, target_name, question, examples,
+                        original_answer, config):
+    messages = build_flip_messages(
+        target_name=target_name, question=question, examples=examples,
+        original_answer=original_answer, config=config,
+    )
+    return score_yes_no(model, tokenizer, messages)
