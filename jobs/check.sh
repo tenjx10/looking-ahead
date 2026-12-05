@@ -13,4 +13,4 @@ module load miniconda
 conda activate lookahead
 source /projectnb/cs599b1/students/$USER/lookahead/env.sh
 cd $LA/repo
-python scripts/check_qwen.py Qwen3.5-0.8B
+python scripts/check_qwen.py "${1:-Qwen3.5-0.8B}"
