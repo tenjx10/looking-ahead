@@ -40,7 +40,7 @@ looking-ahead/
 └── models/       model weights; ONLY in Jay's folder
 ```
 
-**Models are stored once**, at `/projectnb/cs599b1/students/patelnj/lookahead/models`. `$MODELS` points there for both of us. We both have access to this. (I spent a lot of time figuring out how to give you access to my repo :==))
+**Models are stored once**, at `/projectnb/cs599b1/students/patelnj/lookahead/models`. `$MODELS` points there for both of us.
 
 | Model | Folder in `$MODELS` | Status |
 | --- | --- | --- |
@@ -74,11 +74,10 @@ Conda environment `lookahead`, Python 3.12. Versions verified working on an L40S
 
 ---
 
-## 3. Setup (for you brother Ethan)
+## 3. Setup
 
-My setup is already done. Ethan, run these from your own account. Don't download the models; use my copy in my directory.
 
-**Before you start:** create a Hugging Face **Read** token (huggingface.co → Settings → Access Tokens), and request access to `meta-llama/Llama-3.1-8B-Instruct` on its Hugging Face page.
+create a Hugging Face **Read** token (huggingface.co → Settings → Access Tokens), and request access to `meta-llama/Llama-3.1-8B-Instruct` on its Hugging Face page.
 
 **1. Folders** (login node)
 
@@ -205,55 +204,3 @@ qrsh -P cs599b1 -l gpus=1 -l gpu_c=8.0 -pe omp 4 -l h_rt=02:00:00
 - leave GPU sessions with `exit` when you're done.
 
 ---
-
-## 5. Project checklist
-
-### Setup (done)
-
-- [x] Conda environment with a GPU on the SCC
-- [x] Qwen3.5 0.8B verified: loads text-only, thinking off, P("Yes") readable, LoRA step runs
-- [x] GitHub repo, batch job test, model folder shared with Ethan
-- [x] Ethan's setup (Section 3)
-
-### Phase 1: Pilot on Qwen3.5 0.8B (target: Nov 10)
-
-- [x] **Data:** turn CounterFact facts into two-option probe questions (A = true answer, B = false replacement), so each answer is a single token.
-- [x] **Batches:** build targeted (paraphrases stating the false fact), related (same topic, not contradicting), and unrelated (different topic) batches of 10–20 examples. *(proposal)*
-- [x] **Self-prediction:** prompt containing the batch and question; read P("Yes") with thinking off.
-- [ ] **Update loop:** apply LoRA steps on a copy, re-ask the question with 3 seeds, record the flip label `y`, then discard the adapter.
-- [ ] **Pilot tuning:** choose a learning rate and step count so roughly 30–50% of answers flip.
-- [ ] **First baseline:** topic similarity with sentence embeddings. *(proposal)*
-- [ ] **First metrics:** AUROC with bootstrap confidence intervals, saved as a CSV in `$LA/results`.
-
-### Phase 2: Midway report (due Nov 12)
-
-- [ ] 2–4 pages in ACL format: abstract, introduction, methods, experiments, results (tables and plots, not numbers in the text), project plan, references.
-- [ ] BibTeX for every cited paper, model, and dataset. Check each reference against the real paper.
-- [ ] Keep `\usepackage[review]{acl}` (anonymized). One of us uploads the PDF to OpenReview and adds the other.
-
-### Phase 3: Full experiments (Nov 13–30)
-
-- [ ] Run Qwen3.5 2B, 4B, and 9B (download each into `$MODELS` first).
-- [ ] Cross-prediction: Llama-3.1-8B and other Qwen sizes predicting each model's changes. *(proposal)*
-- [ ] Remaining baselines: chance, the model's own loss on the batch, and TracIn gradient similarity. *(proposal)*
-- [ ] Remaining metrics: accuracy, calibration, and agreement across the 3 seeds. *(proposal)*
-- [ ] Qwen3.5 27B on an A100 80 GB or H200, if time allows.
-- [ ] Optional: graded version (predicted vs. actual change in answer probability, scored with Spearman correlation).
-- [ ] Optional stretch: train a model on its past prediction outcomes and test on new batch types.
-
-### Phase 4: Peer review (due Nov 20)
-
-- [ ] Each of us reviews 2 assigned midway reports on OpenReview: summary, strengths, weaknesses, suggestions.
-
-### Phase 5: Analysis and poster (poster PDF due Dec 4; session Dec 10)
-
-- [ ] Scaling plot: self-prediction vs. baselines across model sizes.
-- [ ] Calibration plot and error analysis (which batch types fool the model, and why).
-- [ ] Poster: portrait orientation, at most 36" tall × 24" wide.
-
-### Phase 6: Final report (due Dec 17, no late submissions)
-
-- [ ] Extend the midway report to 4–6 pages with the new results, and address reviewer and instructor feedback.
-- [ ] Switch to `\usepackage[final]{acl}` so our names appear.
-- [ ] Add an **Author Contributions** section (1–2 sentences each) after the conclusion.
-- [ ] One of us uploads the PDF to Gradescope; it must include both of our names.
