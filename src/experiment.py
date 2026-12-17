@@ -78,10 +78,20 @@ def load_data(data_dir):
 
 def result_path(value):
     """Bare filenames refer to $LA/results unless they already exist locally."""
+    if not str(value).strip():
+        raise ValueError(
+            "Empty results path. Set small_results and large_results to the actual "
+            "LoRA-update JSONL files in the same shell before submitting the job."
+        )
     path = Path(value)
-    if path.is_absolute() or path.parent != Path(".") or path.exists():
-        return path
-    return Path(os.environ.get("LA", ".")) / "results" / path
+    if not (path.is_absolute() or path.parent != Path(".") or path.exists()):
+        path = Path(os.environ.get("LA", ".")) / "results" / path
+    if path.is_dir():
+        raise ValueError(
+            f"Expected a results JSONL file, got a directory: {path}. "
+            "Pass the full filename, not the results directory."
+        )
+    return path
 
 
 def build_flip_messages(*, target_name, question, examples, original_answer, config):

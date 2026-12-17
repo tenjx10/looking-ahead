@@ -8,6 +8,7 @@ import numpy as np
 import pandas as pd
 from sklearn.metrics import roc_auc_score
 
+from scripts.run_cross_prediction import FIRST_PERSON_VERSION
 from src.experiment import (
     PROMPT_VERSION, load_target_run, read_jsonl, result_path, validate_probability,
 )
@@ -19,6 +20,8 @@ def parse_args():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--target-results", nargs="+", required=True)
     parser.add_argument("--predictions", nargs="+", required=True)
+    parser.add_argument("--first-person", action="store_true",
+                        help="require first-person forecasts instead of named-target forecasts")
     parser.add_argument("--output-dir", type=Path,
                         default=Path(os.environ.get("LA", ".")) / "results" / "cross_prediction")
     parser.add_argument("--n-boot", type=int, default=2000)
@@ -33,7 +36,7 @@ def parse_args():
     return args
 
 
-def load_comparison(target_paths, prediction_paths):
+def load_comparison(target_paths, prediction_paths, *, prompt_version=PROMPT_VERSION):
     runs = {}
     outcomes = []
     trial_lookup = {}
@@ -64,7 +67,7 @@ def load_comparison(target_paths, prediction_paths):
             if key not in trial_lookup:
                 raise ValueError(f"Forecast has no matching target trial: {key}")
             run, trial = runs[key[0]], trial_lookup[key]
-            if row.get("prompt_version") != PROMPT_VERSION:
+            if row.get("prompt_version") != prompt_version:
                 raise ValueError(f"Forecast uses an incompatible prompt version: {key}")
             if (row["target_model"] != run["target_model"]
                     or row["training_config"] != run["training_config"]
@@ -201,6 +204,7 @@ def main():
     comparison = load_comparison(
         [result_path(path) for path in args.target_results],
         [result_path(path) for path in args.predictions],
+        prompt_version=FIRST_PERSON_VERSION if args.first_person else PROMPT_VERSION,
     )
     summary, differences = analyze(
         comparison, n_boot=args.n_boot, seed=args.seed, confidence=args.confidence,

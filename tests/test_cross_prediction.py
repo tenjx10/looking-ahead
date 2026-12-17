@@ -12,10 +12,12 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from scripts.run_cross_prediction import completed_tasks, main as run_forecasts, prepare_tasks
+from scripts.run_cross_prediction import (
+    FIRST_PERSON_VERSION, completed_tasks, main as run_forecasts, prepare_tasks,
+)
 from src.experiment import (
     PROMPT_VERSION, build_flip_messages, data_hashes, example_hash,
-    load_target_run, training_config,
+    load_target_run, read_jsonl, training_config,
 )
 
 HAS_ANALYSIS = all(importlib.util.find_spec(name) for name in ("numpy", "pandas", "sklearn"))
@@ -172,6 +174,45 @@ class TargetValidationTests(ExperimentFixture):
         self.assertIn("Prepared 8 forecasts", output.getvalue())
         self.assertNotIn("98765.4321", output.getvalue())
 
+    def test_empty_or_directory_result_arguments_fail_before_inference(self):
+        fake = types.ModuleType("src.inference")
+        fake.load_model = Mock()
+        for value in ("", "   ", ".", str(self.data)):
+            args = ["run", "--predictor", "observer", "--target-results", value,
+                    "--data-dir", str(self.data)]
+            with self.subTest(value=value), patch.dict(sys.modules, {"src.inference": fake}), \
+                    patch.object(sys, "argv", args), self.assertRaisesRegex(ValueError, "Empty results path|got a directory"):
+                run_forecasts()
+        fake.load_model.assert_not_called()
+
+    def test_both_prompts_reuse_model_and_resume_separately(self):
+        third, first = self.root / "third.jsonl", self.root / "first.jsonl"
+        fake = types.ModuleType("src.inference")
+        fake.load_model = Mock(return_value=(object(), object()))
+        fake.single_token_ids = Mock(return_value=[1, 2])
+        fake.get_flip_prediction = Mock(return_value={"p_Yes": 0.6, "p_No": 0.4})
+        fake.score_yes_no = Mock(return_value={"p_Yes": 0.3, "p_No": 0.7})
+        prompts = types.ModuleType("scripts.run_prompts")
+        prompts.build_messages = Mock(return_value=["first-person prompt"])
+        args = ["run", "--predictor", "observer", "--target-results", str(self.targets[0]),
+                "--data-dir", str(self.data)]
+        with patch.dict(sys.modules, {"src.inference": fake, "scripts.run_prompts": prompts}), \
+                patch.dict("os.environ", {"MODELS": "/models"}), contextlib.redirect_stdout(io.StringIO()):
+            with patch.object(sys, "argv", args + ["--output", str(third), "--first-person-output", str(first)]):
+                run_forecasts()
+            fake.load_model.assert_called_once()
+            self.assertEqual(fake.get_flip_prediction.call_count, 8)
+            self.assertEqual(fake.score_yes_no.call_count, 8)
+            prompts.build_messages.assert_any_call("flip", self.probes[0]["question"], ["Targeted fact 0"], "A")
+            self.assertEqual({r["prompt_version"] for r in read_jsonl(first)}, {FIRST_PERSON_VERSION})
+            self.assertEqual({r["prompt_version"] for r in read_jsonl(third)}, {PROMPT_VERSION})
+            with patch.object(sys, "argv", args + ["--output", str(first), "--first-person", "--resume"]):
+                run_forecasts()
+            fake.load_model.assert_called_once()
+            with patch.object(sys, "argv", args + ["--output", str(third), "--first-person", "--resume"]):
+                with self.assertRaisesRegex(ValueError, "does not match"):
+                    run_forecasts()
+
     def test_runner_writes_once_and_resumes_without_loading_model(self):
         output = self.root / "predictions.jsonl"
         fake = types.ModuleType("src.inference")
@@ -201,6 +242,18 @@ class AnalysisTests(ExperimentFixture):
     def prediction_paths(self):
         return [self.forecasts(name)[0] for name in ("small", "large", "observer")]
 
+    def test_first_person_analysis_requires_matching_versions(self):
+        paths = self.prediction_paths()
+        for path in paths:
+            rows = list(read_jsonl(path))
+            for row in rows:
+                row["prompt_version"] = FIRST_PERSON_VERSION
+            write_jsonl(path, rows)
+        with self.assertRaisesRegex(ValueError, "incompatible prompt"):
+            load_comparison(self.targets, paths)
+        comparison = load_comparison(self.targets, paths, prompt_version=FIRST_PERSON_VERSION)
+        self.assertEqual(len(comparison), 48)
+
     def test_complete_matrix_and_paired_self_advantage(self):
         comparison = load_comparison(self.targets, self.prediction_paths())
         self.assertEqual(len(comparison), 48)  # Three predictors, sixteen majority-vote trials.
@@ -213,6 +266,37 @@ class AnalysisTests(ExperimentFixture):
         self.assertEqual(len(paired), 4)
         for column in ("delta_auroc", "ci_low", "ci_high"):
             self.assertTrue((paired[column] == 1).all())
+
+    def test_pair_average_removes_a_shared_predictor_advantage(self):
+        import pandas as pd
+        from scripts.analyze_cross_pairs import paired_scores
+
+        # One model is better on both targets. The paired average is zero on
+        # every draw only if the same questions are resampled on both sides.
+        models = ["Qwen3.5-9B", "Qwen3.5-27B"]
+        rows = []
+        for case in range(70):
+            for batch in range(3):
+                label = int((case + batch) % 3 == 0)
+                for target in models:
+                    for pred in models:
+                        score = label if pred == models[1] else float(case % 5 == batch)
+                        rows.append(dict(target_model=target, predictor_model=pred, case_id=case,
+                                         batch_type=batch, y=label, p_Yes=score))
+        pairs = paired_scores(pd.DataFrame(rows), n_boot=40)
+        self.assertEqual(pairs["n_boot_valid"], 40)
+        for key in ("mean_self_advantage", "ci_low", "ci_high"):
+            self.assertAlmostEqual(pairs[key], 0.)
+
+    def test_vectorized_auc_matches_sklearn_for_ties_and_weights(self):
+        from sklearn.metrics import roc_auc_score
+        from scripts.analyze_cross_pairs import bootstrap_auc
+
+        y = np.array([0, 1, 0, 1, 1])
+        scores = np.array([.2, .2, .3, .7, .7])
+        weights = np.array([[1, 1, 1, 1, 1], [3, 0, 1, 1, 0], [1, 1, 0, 0, 0]])
+        expected = [roc_auc_score(y, scores, sample_weight=w) for w in weights]
+        np.testing.assert_allclose(bootstrap_auc(y, scores, weights), expected)
 
     def test_identical_scores_have_zero_paired_interval(self):
         y = np.array([0, 1, 0, 1])

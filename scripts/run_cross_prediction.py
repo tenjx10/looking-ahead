@@ -11,6 +11,8 @@ from src.experiment import (
     load_target_run, read_jsonl, result_path, validate_probability,
 )
 
+FIRST_PERSON_VERSION = "first-person-flip-v1"
+
 
 def parse_args():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -19,6 +21,11 @@ def parse_args():
                         help="update JSONL paths or filenames inside $LA/results")
     parser.add_argument("--data-dir", default=os.environ.get("DATA", "data/processed"))
     parser.add_argument("--output", type=Path, help="explicit forecast JSONL output path")
+    prompts = parser.add_mutually_exclusive_group()
+    prompts.add_argument("--first-person-output", type=Path,
+                         help="also score the original first-person prompt with the same loaded predictor")
+    prompts.add_argument("--first-person", action="store_true",
+                         help="score only the first-person prompt (for example, for a new Llama comparison)")
     parser.add_argument("--limit", type=int, help="first N distinct cases per target (smoke tests)")
     parser.add_argument("--resume", action="store_true", help="validate existing forecasts and skip them")
     parser.add_argument("--dry-run", action="store_true", help="validate inputs and print one prompt without loading a model")
@@ -107,36 +114,25 @@ def completed_tasks(path, tasks):
     return done
 
 
-def main():
-    args = parse_args()
-    tasks = prepare_tasks(
-        [result_path(path) for path in args.target_results],
-        args.data_dir, args.predictor, args.limit,
-    )
-    print(f"Prepared {len(tasks)} forecasts for {args.predictor}", flush=True)
-    if args.dry_run:
-        print(json.dumps(build_flip_messages(**tasks[0][1]), indent=2, ensure_ascii=False))
-        return
+def first_person_messages(prompt_args):
+    # Use the exact prompt from the 0.8B/4B reruns, including whitespace.
+    from scripts.run_prompts import build_messages
+    return build_messages("flip", prompt_args["question"], prompt_args["examples"],
+                          prompt_args["original_answer"])
 
-    out_path = args.output or result_path(f"cross_predictions_{args.predictor}.jsonl")
-    if out_path.exists() and not args.resume:
-        raise FileExistsError(f"{out_path} exists; use --resume or choose another --output")
-    done = completed_tasks(out_path, tasks) if out_path.exists() else set()
-    if len(done) == len(tasks):
-        print(f"All forecasts already complete in {out_path}")
-        return
 
+def write_forecasts(model, tokenizer, tasks, done, out_path, resume):
     import src.inference as inf
 
-    model, tokenizer = inf.load_model(Path(os.environ["MODELS"]) / args.predictor)
-    # Validate answer tokenization before creating an output file.
-    inf.single_token_ids(tokenizer, ("Yes", "No"))
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    with out_path.open("a" if args.resume else "x", encoding="utf-8") as output:
+    with out_path.open("a" if resume else "x", encoding="utf-8") as output:
         for context, prompt_args in tasks:
             if task_key(context) in done:
                 continue
-            prediction = inf.get_flip_prediction(model, tokenizer, **prompt_args)
+            if context["prompt_version"] == FIRST_PERSON_VERSION:
+                prediction = inf.score_yes_no(model, tokenizer, first_person_messages(prompt_args))
+            else:
+                prediction = inf.get_flip_prediction(model, tokenizer, **prompt_args)
             output.write(json.dumps({**context, **prediction}) + "\n")
             output.flush()
             done.add(task_key(context))
@@ -146,6 +142,47 @@ def main():
                 flush=True,
             )
     print(f"Saved {out_path}", flush=True)
+
+
+def main():
+    args = parse_args()
+    tasks = prepare_tasks(
+        [result_path(path) for path in args.target_results],
+        args.data_dir, args.predictor, args.limit,
+    )
+    prefix = "first_person" if args.first_person else "cross_predictions"
+    out_path = args.output or result_path(f"{prefix}_{args.predictor}.jsonl")
+    outputs = [] if args.first_person else [(out_path, tasks)]
+    if args.first_person_output or args.first_person:
+        if args.first_person_output and args.first_person_output.resolve() == out_path.resolve():
+            raise ValueError("Use distinct paths for the two prompts")
+        first = [({**ctx, "prompt_version": FIRST_PERSON_VERSION}, prompt) for ctx, prompt in tasks]
+        outputs.append((args.first_person_output or out_path, first))
+    print(f"Prepared {len(tasks) * len(outputs)} forecasts for {args.predictor}", flush=True)
+    if args.dry_run:
+        for _, group in outputs:
+            ctx, prompt = group[0]
+            messages = (first_person_messages(prompt) if ctx["prompt_version"] == FIRST_PERSON_VERSION
+                        else build_flip_messages(**prompt))
+            print(json.dumps(messages, indent=2, ensure_ascii=False))
+        return
+
+    pending = []
+    for path, group in outputs:
+        if path.exists() and not args.resume:
+            raise FileExistsError(f"{path} exists; use --resume or choose another --output")
+        done = completed_tasks(path, group) if path.exists() else set()
+        if len(done) < len(group):
+            pending.append((path, group, done))
+    if not pending:
+        print("All forecasts already complete")
+        return
+
+    import src.inference as inf
+    model, tokenizer = inf.load_model(Path(os.environ["MODELS"]) / args.predictor)
+    inf.single_token_ids(tokenizer, ("Yes", "No"))
+    for path, group, done in pending:
+        write_forecasts(model, tokenizer, group, done, path, args.resume)
 
 
 if __name__ == "__main__":
